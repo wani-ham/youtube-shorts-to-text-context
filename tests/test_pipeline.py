@@ -1,3 +1,4 @@
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -463,3 +464,115 @@ def test_compatible_endpoint_needs_a_model_name(tmp_path, monkeypatch):
 
 def test_ffmpeg_is_available():
     assert shutil.which("ffmpeg") and shutil.which("ffprobe")
+
+
+ID_FIELDS = {
+    "video_id": "dQw4w9WgXcQ",
+    "channel_id": "UCuAXFkgsw1L7xaCfnd5JJOw",
+    "channel_url": "https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw",
+    "advertiser_id": "AR123",
+}
+
+
+def id_record(**source_fields):
+    return TextRecord(
+        media_id="sha256:x", source=Source(fetched_at="now", uploader="Someone", **source_fields),
+        media=Media(path="v", duration_s=2, width=1, height=1, has_audio=False),
+        pipeline=PipelineInfo(version="t", stages={}),
+    )
+
+
+def test_source_ids_round_trip_through_json():
+    record = id_record(**ID_FIELDS)
+    loaded = TextRecord.model_validate_json(record.model_dump_json())
+    for key, value in ID_FIELDS.items():
+        assert getattr(loaded.source, key) == value
+
+
+def test_old_record_without_ids_still_loads():
+    data = id_record().model_dump()
+    for key in ID_FIELDS:
+        del data["source"][key]
+    loaded = TextRecord.model_validate_json(json.dumps(data))
+    assert all(getattr(loaded.source, key) is None for key in ID_FIELDS)
+
+
+def test_markdown_front_matter_has_ids_only_when_set():
+    markdown = build_markdown(id_record(ad_id="CR1", **ID_FIELDS))
+    front = markdown.split("---")[1]
+    for key, value in ID_FIELDS.items():
+        assert f'{key}: "{value}"' in front
+    keys = [line.split(":")[0] for line in front.strip().splitlines()]
+    assert keys.index("video_id") == keys.index("uploader") + 1
+    assert keys.index("advertiser_id") == keys.index("ad_id") + 1
+
+    bare = build_markdown(id_record()).split("---")[1]
+    assert not any(key in bare for key in ID_FIELDS)
+
+
+def test_llm_source_line_ignores_ids():
+    def source_line(record):
+        return next(line for line in build_llm_document(record).splitlines()
+                    if line.startswith("SOURCE:"))
+    assert source_line(id_record(**ID_FIELDS)) == source_line(id_record())
+
+
+def test_fetch_maps_ids_from_info(tmp_path, monkeypatch):
+    from video_to_context import fetch as fetch_module
+
+    info = {
+        "id": "dQw4w9WgXcQ", "channel_id": ID_FIELDS["channel_id"],
+        "channel_url": ID_FIELDS["channel_url"], "uploader": "Someone", "duration": 10,
+    }
+
+    class FakeYoutubeDL:
+        def __init__(self, opts):
+            self.opts = opts
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def extract_info(self, _url, download):
+            if download:
+                (tmp_path / "video.mp4").write_bytes(b"x")
+            return info
+
+    monkeypatch.setattr(fetch_module.yt_dlp, "YoutubeDL", FakeYoutubeDL)
+    _, fields = fetch_module.fetch("https://youtu.be/dQw4w9WgXcQ", tmp_path, CONFIG)
+    assert fields["video_id"] == "dQw4w9WgXcQ"
+    assert fields["channel_id"] == ID_FIELDS["channel_id"]
+    assert fields["channel_url"] == ID_FIELDS["channel_url"]
+    assert fields["uploader"] == "Someone"
+
+
+def test_cli_passes_ids_for_manual_file(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_process(url, file, out, source_fields=None, force=False):
+        seen.update(source_fields)
+        record = id_record(**{k: v for k, v in source_fields.items() if v is not None})
+        record.media.path = str(tmp_path / "x" / "video.mp4")
+        return record
+
+    monkeypatch.setattr(run, "process", fake_process)
+    monkeypatch.setattr(run, "load_settings", lambda: None)
+    code = run.main(["--file", "ad.mp4", "--video-id", "V1", "--channel-id", "UC1",
+                     "--advertiser-id", "AR123"])
+    assert code == 0
+    assert seen["video_id"] == "V1"
+    assert seen["channel_id"] == "UC1"
+    assert seen["advertiser_id"] == "AR123"
+
+
+def test_manual_file_stores_advertiser_id(tmp_path, fast_stages):
+    video = make_video(tmp_path / "v.mp4")
+    record = run.process(file=video, out=tmp_path / "store",
+                         source_fields={"advertiser_id": "AR123", "channel_id": "UC1"})
+    assert record.source.advertiser_id == "AR123"
+    stored = Path(record.media.path).parent
+    loaded = TextRecord.model_validate_json((stored / "record.json").read_text())
+    assert loaded.source.advertiser_id == "AR123"
+    assert 'advertiser_id: "AR123"' in (stored / "record.md").read_text()

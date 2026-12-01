@@ -352,6 +352,7 @@ def list_analyzed_videos(limit: int = 20) -> dict[str, Any]:
                     "source_url": record["source"].get("url"),
                     "platform": record["source"].get("platform"),
                     "uploader": record["source"].get("uploader"),
+                    "channel_id": record["source"].get("channel_id"),
                     "duration_s": record["media"]["duration_s"],
                     "language": record["transcript"].get("language"),
                     "footage_type": context.get("footage_type"),

@@ -225,7 +225,10 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--file", help="local media file")
     parser.add_argument("--out", default="store", help="output directory")
     parser.add_argument("--force", action="store_true", help="reprocess a known file")
+    parser.add_argument("--video-id", help="platform ID of the video")
+    parser.add_argument("--channel-id", help="platform ID of the channel")
     parser.add_argument("--ad-id")
+    parser.add_argument("--advertiser-id", help="ad library ID of the advertiser")
     parser.add_argument("--sponsor")
     parser.add_argument("--date", dest="upload_date", help="publication date, YYYY-MM-DD")
     parser.add_argument("--caption", dest="post_caption")
@@ -233,7 +236,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     fields = {
-        "ad_id": args.ad_id, "sponsor": args.sponsor, "upload_date": args.upload_date,
+        "video_id": args.video_id, "channel_id": args.channel_id,
+        "ad_id": args.ad_id, "advertiser_id": args.advertiser_id, "sponsor": args.sponsor, "upload_date": args.upload_date,
         "post_caption": args.post_caption, "platform": args.platform,
     }
     try:

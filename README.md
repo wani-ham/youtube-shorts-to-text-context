@@ -284,6 +284,15 @@ The same information as structured fields, including `transcript`, `on_screen_te
 
 If one stage fails, the others still finish and the record is marked `partial`.
 
+`source` also holds stable IDs, set when known, for linking records together:
+
+- `video_id`: the platform's ID for the video (on YouTube, the 11-character ID).
+- `channel_id`: the platform's stable channel ID (on YouTube, `UC…`).
+- `channel_url`: the channel's URL.
+- `advertiser_id`: for an ad, the ad library's advertiser ID, next to `ad_id` and `sponsor`.
+
+YouTube links fill the first three. For a file, pass `--video-id`, `--channel-id` or `--advertiser-id`. They also appear in the `record.md` metadata. Records made before this change don't have them; run the video again with `--force` to fill them.
+
 ## Troubleshooting
 
 | What you see | What to do |

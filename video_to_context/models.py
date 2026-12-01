@@ -21,10 +21,14 @@ class Source(BaseModel):
     url: str | None = None
     platform: str = "manual"
     uploader: str | None = None
+    video_id: str | None = None  # The platform's ID for the video.
+    channel_id: str | None = None  # The platform's stable channel ID.
+    channel_url: str | None = None
     post_caption: str | None = None
     upload_date: str | None = None
     fetched_at: str
     ad_id: str | None = None
+    advertiser_id: str | None = None  # The ad library's advertiser ID.
     sponsor: str | None = None
     is_short: bool = False
 
